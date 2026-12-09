@@ -1,7 +1,3 @@
-import cf from 'cloudfront';
-
-const store = cf.kvs();
-
 function parse(host) {
   const match = /^(.+)-pr-(\d+)$/.exec(host.split('.')[0]);
   return match ? { project: match[1], pr: match[2] } : null;
@@ -23,19 +19,16 @@ function route(host, uri) {
   return `/${preview.project}/pr-${preview.pr}${path}`;
 }
 
-async function addPolicy(event) {
-  const response = event.response;
-  const preview = parse(event.request.headers.host.value);
+function addPolicy(event) {
+  const headers = event.response.headers;
+  const policy = headers['x-amz-meta-csp'];
 
-  if (preview !== null) {
-    try {
-      response.headers['content-security-policy'] = { value: await store.get(preview.project) };
-    } catch (_error) {
-      // A project without a stored policy is served without one rather than failing the page.
-    }
+  if (policy) {
+    headers['content-security-policy'] = { value: policy.value };
+    delete headers['x-amz-meta-csp'];
   }
 
-  return response;
+  return event.response;
 }
 
 function routeRequest(event) {
@@ -51,6 +44,6 @@ function routeRequest(event) {
 }
 
 // biome-ignore lint/correctness/noUnusedVariables: CloudFront invokes handler by name
-async function handler(event) {
+function handler(event) {
   return event.context.eventType === 'viewer-response' ? addPolicy(event) : routeRequest(event);
 }

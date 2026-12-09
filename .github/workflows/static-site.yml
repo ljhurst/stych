@@ -41,10 +41,6 @@ on:
         description: Parent domain previews are served from, as <repo>-pr-<number>.<domain>
         type: string
         default: preview.bylukehurst.com
-      preview-kvs-arn:
-        description: Key value store the preview distribution reads each project's Content-Security-Policy from
-        type: string
-        default: arn:aws:cloudfront::755958650241:key-value-store/b900fdbb-7678-4ca8-8268-0164a56e8e6b
       smoke-path:
         description: Path that must answer 200 on the preview before it is reported as ready
         type: string
@@ -107,7 +103,6 @@ jobs:
       REPO_NAME: ${{ github.event.repository.name }}
       PREVIEW_DOMAIN: ${{ inputs.preview-domain }}
       PREVIEW_BUCKET: ${{ inputs.preview-bucket }}
-      PREVIEW_KVS_ARN: ${{ inputs.preview-kvs-arn }}
       DISTRIBUTION_ID: ${{ inputs.distribution-id }}
       SMOKE_PATH: ${{ inputs.smoke-path }}
     steps:
@@ -135,13 +130,8 @@ jobs:
           echo "DEPLOYMENT_ID=$id" >> "$GITHUB_ENV"
           gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress > /dev/null
 
-      - id: sync
-        uses: ljhurst/stych/.github/actions/sync-site@v1
-        with:
-          site-dir: ${{ inputs.site-dir }}
-          destination: ${{ env.PREVIEW_PREFIX }}
-
-      - name: Publish the Content-Security-Policy
+      - id: csp
+        name: Read the production Content-Security-Policy
         if: inputs.distribution-id != ''
         run: |
           policy_id=$(aws cloudfront get-distribution --id "$DISTRIBUTION_ID" \
@@ -155,50 +145,42 @@ jobs:
             echo "csp=none" >> "$GITHUB_ENV"
             exit 0
           fi
-          if [ "${#csp}" -gt 1024 ]; then
-            echo "::warning::The production Content-Security-Policy is over the 1024 byte limit of the preview store"
+          # S3 caps an object's user metadata at 2 KB.
+          if [ "${#csp}" -gt 2000 ]; then
+            echo "::warning::The production Content-Security-Policy is over the 2000 byte limit of S3 object metadata"
             echo "csp=too-long" >> "$GITHUB_ENV"
             exit 0
           fi
-          for attempt in 1 2 3 4 5; do
-            etag=$(aws cloudfront-keyvaluestore describe-key-value-store \
-              --kvs-arn "$PREVIEW_KVS_ARN" --query ETag --output text)
-            if aws cloudfront-keyvaluestore put-key --kvs-arn "$PREVIEW_KVS_ARN" \
-              --key "$REPO_NAME" --value "$csp" --if-match "$etag" > /dev/null; then
-              printf '%s' "$csp" > "$RUNNER_TEMP/csp.txt"
-              echo "csp=published" >> "$GITHUB_ENV"
-              exit 0
-            fi
-            sleep $((attempt * 2))
-          done
-          echo "::error::Could not publish the Content-Security-Policy"
-          exit 1
+          printf '%s' "$csp" > "$RUNNER_TEMP/csp.txt"
+          echo "csp=attached" >> "$GITHUB_ENV"
+          echo "metadata=$(jq -cn --arg csp "$csp" '{csp: $csp}')" >> "$GITHUB_OUTPUT"
+
+      - id: sync
+        uses: ljhurst/stych/.github/actions/sync-site@v1
+        with:
+          site-dir: ${{ inputs.site-dir }}
+          destination: ${{ env.PREVIEW_PREFIX }}
+          metadata: ${{ steps.csp.outputs.metadata }}
 
       - name: Smoke check
         run: |
           want=
-          [ "${csp:-}" = published ] && want=$(cat "$RUNNER_TEMP/csp.txt")
-          ready=0
+          [ "${csp:-}" = attached ] && want=$(cat "$RUNNER_TEMP/csp.txt")
           for _ in $(seq 1 12); do
             code=$(curl -s -o /dev/null -D "$RUNNER_TEMP/headers" -w '%{http_code}' "$PREVIEW_URL$SMOKE_PATH" || true)
             if [ "$code" = 200 ]; then
-              ready=1
+              [ -z "$want" ] && exit 0
               served=$(tr -d '\r' < "$RUNNER_TEMP/headers" | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')
-              if [ -z "$want" ]; then
-                exit 0
-              elif [ "$served" = "$want" ]; then
+              if [ "$served" = "$want" ]; then
                 echo "csp=applied" >> "$GITHUB_ENV"
                 exit 0
               fi
+              echo "::error::The preview does not serve the production Content-Security-Policy"
+              exit 1
             fi
             echo "Waiting for $PREVIEW_URL$SMOKE_PATH (got $code)"
             sleep 5
           done
-          if [ "$ready" = 1 ]; then
-            echo "::warning::The preview answers 200 but does not serve the published Content-Security-Policy yet"
-            echo "csp=not-served-yet" >> "$GITHUB_ENV"
-            exit 0
-          fi
           echo "::error::$PREVIEW_URL$SMOKE_PATH did not answer 200"
           exit 1
 

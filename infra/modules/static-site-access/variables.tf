@@ -19,10 +19,9 @@ variable "certificate_arn" {
 }
 
 variable "previews" {
-  description = "Preview bucket and policy store from the site-previews module; set it to let the project's plan role deploy previews under <project>/ and store its content security policy"
+  description = "Preview bucket from the site-previews module; set it to let the project's plan role deploy previews under <project>/"
   type = object({
-    bucket  = string
-    kvs_arn = string
+    bucket = string
   })
   default = null
 }

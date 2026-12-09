@@ -130,23 +130,22 @@ distribution for every static site's pull request previews. A preview of PR 12
 on `bracket-clash` is served at
 `https://bracket-clash-pr-12.preview.bylukehurst.com/`, from
 `lj-previews/bracket-clash/pr-12/`. A CloudFront Function maps the hostname to
-that prefix, so absolute asset URLs work. The same function adds the project's
-`Content-Security-Policy` to every response, read from a key value store
-named after the project, so a preview fails on the CSP the way production
-would. Objects expire after 14 days.
+that prefix, so absolute asset URLs work. The same function serves each
+object's `csp` metadata as its `Content-Security-Policy`, so a preview fails
+on the CSP the way production would. Objects expire after 14 days.
 
 A project opts in by passing `previews = module.site_previews.access` to
 `static-site-access` and its `preview_policy_json` output to `project-access`
 as `plan_policy_jsons` (see `project_bracket_clash.tf`). Its plan role can then
-write only `lj-previews/<project>/*`, plus keys in the policy store (IAM can't scope a key value store per key).
+write only `lj-previews/<project>/*`.
 
 `static-site.yml` does the rest on every PR from the same repository: it syncs
-the built site to the preview prefix, copies the production distribution's
-`Content-Security-Policy` into the policy store (when `distribution-id` is
-set), waits for the preview to answer 200 on `smoke-path`, records a GitHub
-deployment in the `preview` environment so the PR shows "View deployment", and
-comments the URL above the usual diff of what merging would deploy. Callers
-give the `site` job `deployments: write` and add `preview-cleanup.yml`
+the built site to the preview prefix, attaches the production distribution's
+`Content-Security-Policy` to every object as `csp` metadata (when
+`distribution-id` is set), waits for the preview to answer 200 on `smoke-path`
+and serve that policy, records a GitHub deployment in the `preview`
+environment so the PR shows "View deployment", and comments the URL above the
+usual diff of what merging would deploy. Callers give the `site` job `deployments: write` and add `preview-cleanup.yml`
 (see `bracket-clash/.github/workflows/preview-cleanup.yml`), which deletes the
 prefix and retires the deployments when the PR closes. Sync logic lives once,
 in `.github/actions/sync-site`, shared by the preview and the production deploy.
