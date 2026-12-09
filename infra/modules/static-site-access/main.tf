@@ -110,12 +110,6 @@ data "aws_iam_policy_document" "preview" {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["arn:aws:s3:::${var.previews.bucket}/${var.project}/*"]
   }
-
-  statement {
-    sid       = "PublishPreviewPolicy"
-    actions   = ["cloudfront-keyvaluestore:DescribeKeyValueStore", "cloudfront-keyvaluestore:PutKey"]
-    resources = [var.previews.kvs_arn]
-  }
 }
 
 data "aws_iam_policy_document" "operate" {

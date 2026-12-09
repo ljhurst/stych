@@ -115,17 +115,11 @@ resource "aws_cloudfront_response_headers_policy" "this" {
   }
 }
 
-resource "aws_cloudfront_key_value_store" "this" {
-  name    = var.bucket_name
-  comment = "Content-Security-Policy for each project's previews, by project name; the site workflow writes them"
-}
-
 resource "aws_cloudfront_function" "router" {
-  name                         = "${var.bucket_name}-router"
-  runtime                      = "cloudfront-js-2.0"
-  publish                      = true
-  code                         = file("${path.module}/router.js")
-  key_value_store_associations = [aws_cloudfront_key_value_store.this.arn]
+  name    = "${var.bucket_name}-router"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = file("${path.module}/router.js")
 }
 
 resource "aws_cloudfront_distribution" "this" {

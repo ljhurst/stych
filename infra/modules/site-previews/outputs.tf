@@ -1,8 +1,7 @@
 output "access" {
   description = "What a project's plan role needs to deploy previews, for the previews input of static-site-access"
   value = {
-    bucket  = var.bucket_name
-    kvs_arn = aws_cloudfront_key_value_store.this.arn
+    bucket = var.bucket_name
   }
 }
 

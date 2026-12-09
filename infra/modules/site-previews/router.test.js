@@ -4,22 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const policies = { fife: "default-src 'self'" };
-const sandbox = {
-  cf: {
-    kvs: () => ({
-      get: async (key) => {
-        if (!(key in policies)) {
-          throw new Error('key not found');
-        }
-        return policies[key];
-      },
-    }),
-  },
-};
-const source = fs
-  .readFileSync(path.join(__dirname, 'router.js'), 'utf8')
-  .replace(/^import .*\n/m, '');
+const sandbox = {};
+const source = fs.readFileSync(path.join(__dirname, 'router.js'), 'utf8');
 vm.runInNewContext(source, sandbox);
 
 const host = (label) => `${label}.preview.bylukehurst.com`;
@@ -59,28 +45,30 @@ const requestEvent = (label, uri = '/') => ({
   request: { uri, headers: { host: { value: host(label) } } },
 });
 
-const responseEvent = (label) => ({
+const responseEvent = (headers) => ({
   context: { eventType: 'viewer-response' },
-  request: { uri: '/fife/pr-7/index.html', headers: { host: { value: host(label) } } },
-  response: { statusCode: 200, headers: {} },
+  response: { statusCode: 200, headers },
 });
 
-test('answers 404 for a host it cannot route', async () => {
-  const response = await sandbox.handler(requestEvent('nope'));
+test('answers 404 for a host it cannot route', () => {
+  const response = sandbox.handler(requestEvent('nope'));
   assert.equal(response.statusCode, 404);
 });
 
-test('rewrites the request uri for a routable host', async () => {
-  const request = await sandbox.handler(requestEvent('fife-pr-7'));
+test('rewrites the request uri for a routable host', () => {
+  const request = sandbox.handler(requestEvent('fife-pr-7'));
   assert.equal(request.uri, '/fife/pr-7/index.html');
 });
 
-test("adds the project's stored content security policy to the response", async () => {
-  const response = await sandbox.handler(responseEvent('fife-pr-7'));
+test('serves the policy stored on the object as the content security policy', () => {
+  const response = sandbox.handler(
+    responseEvent({ 'x-amz-meta-csp': { value: "default-src 'self'" } }),
+  );
   assert.equal(response.headers['content-security-policy'].value, "default-src 'self'");
+  assert.deepEqual(Object.keys(response.headers), ['content-security-policy']);
 });
 
-test('serves the response unchanged when the project has no stored policy', async () => {
-  const response = await sandbox.handler(responseEvent('train-spotting-pr-3'));
+test('serves the response unchanged when the object has no stored policy', () => {
+  const response = sandbox.handler(responseEvent({}));
   assert.deepEqual(response.headers, {});
 });

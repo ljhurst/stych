@@ -12,6 +12,9 @@ inputs:
   dry-run:
     description: Report what would change without changing anything
     default: "false"
+  metadata:
+    description: S3 user metadata set on every uploaded object, as a JSON object of string values
+    default: ""
 
 outputs:
   uploaded:
@@ -33,9 +36,11 @@ runs:
         SITE_DIR: ${{ inputs.site-dir }}
         DESTINATION: ${{ inputs.destination }}
         DRY_RUN: ${{ inputs.dry-run }}
+        METADATA: ${{ inputs.metadata }}
       run: |
         flags=(--delete --no-progress)
         [ "$DRY_RUN" = true ] && flags+=(--dryrun)
+        [ -n "$METADATA" ] && flags+=(--metadata "$METADATA")
         log=$(mktemp "$RUNNER_TEMP/sync.XXXXXX")
         aws s3 sync "$SITE_DIR" "$DESTINATION" "${flags[@]}" | tee "$log"
         uploaded=$(grep -cE '^(\(dryrun\) )?upload:' "$log" || true)
