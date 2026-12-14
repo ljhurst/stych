@@ -5,6 +5,8 @@ locals {
       "arn:aws:apigateway:${local.region}::/apis",
       "arn:aws:apigateway:${local.region}::/apis/*",
       "arn:aws:apigateway:${local.region}::/tags/*",
+      "arn:aws:apigateway:${local.region}::/domainnames/fife-api.bylukehurst.com",
+      "arn:aws:apigateway:${local.region}::/domainnames/fife-api.bylukehurst.com/*",
     ]
   }
 }
@@ -90,6 +92,13 @@ data "aws_iam_policy_document" "fife_write" {
     sid       = "ManageApi"
     actions   = ["apigateway:*"]
     resources = local.fife.api
+  }
+
+  # Creating a domain name is authorized against the collection, not the name being created.
+  statement {
+    sid       = "CreateDomainName"
+    actions   = ["apigateway:POST"]
+    resources = ["arn:aws:apigateway:${local.region}::/domainnames"]
   }
 
   statement {
