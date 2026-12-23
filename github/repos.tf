@@ -7,7 +7,7 @@ locals {
     lasso          = { private = false, required_checks = [local.check, local.test], prod_environment = true, require_pull_request = true }
     porto          = { private = true, required_checks = [], prod_environment = true, require_pull_request = true }
     victoria       = { private = false, required_checks = [local.check, local.test], prod_environment = true, require_pull_request = true }
-    train-spotting = { private = false, required_checks = [local.check], prod_environment = true, require_pull_request = true }
+    train-spotting = { private = false, required_checks = [local.check, local.test], prod_environment = true, require_pull_request = true }
     bracket-clash  = { private = false, required_checks = [local.check, local.test], prod_environment = true, require_pull_request = true }
     fife           = { private = false, required_checks = [local.check, "backend / test", "frontend / test"], prod_environment = true, require_pull_request = true }
     aboutme        = { private = false, required_checks = [local.check, "unit-test / test"], prod_environment = true, require_pull_request = true }
