@@ -17,6 +17,17 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      monthly-batch:
+        # No update-types: Dependabot drops v-prefixed revs from a group that sets it.
+        patterns: ["*"]
+
   - package-ecosystem: terraform
     directories:
       - /github
